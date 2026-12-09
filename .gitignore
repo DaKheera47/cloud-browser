@@ -1,0 +1,15 @@
+/.env
+/.env.*
+!/.env.example
+/DEPLOYMENT.local.md
+/egress/wan-ip
+/backups/
+/profile/
+/config/
+/data/
+/secrets/
+/.validation/
+*.pem
+*.key
+*.pfx
+*.log

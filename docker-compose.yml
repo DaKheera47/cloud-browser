@@ -1,0 +1,102 @@
+name: cloud-browser
+
+services:
+  egress:
+    image: lscr.io/linuxserver/chromium:latest
+    entrypoint: ["/bin/bash", "/config/firewall.sh"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.25
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - ./egress:/config:ro
+    ports:
+      - "127.0.0.1:19477:3000"
+    networks: [browser]
+    healthcheck:
+      test: [CMD-SHELL, "ip route show exact 192.0.2.1/32 | grep -q '^blackhole '"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+
+  chromium:
+    image: lscr.io/linuxserver/chromium:latest
+    entrypoint: ["/bin/bash", "/deployment/start.sh"]
+    restart: unless-stopped
+    depends_on:
+      egress:
+        condition: service_healthy
+        restart: true
+    network_mode: service:egress
+    cap_drop: [NET_RAW]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=chromium-seccomp.json
+    cpus: 2.5
+    mem_limit: 3g
+    pids_limit: 512
+    shm_size: 1g
+    stop_grace_period: 30s
+    volumes:
+      - profile:/config
+      - ./start.sh:/deployment/start.sh:ro
+      - ./launch-chromium.sh:/usr/bin/wrapped-chromium:ro
+      - ./resolv.conf:/etc/resolv.conf:ro
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Europe/London
+      UMASK: "077"
+      CHROME_CLI: ""
+      HARDEN_DESKTOP: "true"
+      HARDEN_OPENBOX: "true"
+      NO_DECOR: "true"
+      NO_GAMEPAD: "true"
+      NO_WEBCAM: "true"
+      DISABLE_IPV6: "true"
+      SELKIES_DESKTOP: "false|locked"
+      SELKIES_SESSION_SWITCH: "false"
+      SELKIES_WM_MAXIMIZE: "true|locked"
+      SELKIES_COMMAND_ENABLED: "false"
+      SELKIES_FILE_TRANSFERS: none
+      SELKIES_PRINTING_ENABLED: "false"
+      SELKIES_UI_SIDEBAR_SHOW_FILES: "false|locked"
+      SELKIES_UI_SIDEBAR_SHOW_APPS: "false|locked"
+      SELKIES_ENABLE_SHARING: "false"
+      SELKIES_ENABLE_SHARED: "false"
+      SELKIES_MICROPHONE_ENABLED: "false"
+      SELKIES_ENABLE_CLIPBOARD: "true"
+      SELKIES_ENABLE_BINARY_CLIPBOARD: "false"
+      SELKIES_AUDIO_ENABLED: "true"
+      SELKIES_AUDIO_ON_START: "true"
+      SELKIES_ENABLE_RESIZE: "true|locked"
+      SELKIES_USE_CSS_SCALING: "true"
+      SELKIES_SECOND_SCREEN: "false"
+      SELKIES_FRAMERATE: "30,8-45"
+      SELKIES_ENCODER: h264enc,jpeg
+      SELKIES_MODE: websockets
+      SELKIES_ALLOWED_ORIGINS: "${BROWSER_PUBLIC_ORIGIN:+${BROWSER_PUBLIC_ORIGIN},}http://127.0.0.1:19477"
+      SELKIES_FRAME_ANCESTORS: "'none'"
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS --max-time 3 http://127.0.0.1:3000/ >/dev/null && pgrep -x chromium >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+      start_interval: 3s
+
+networks:
+  browser:
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 172.30.247.0/29
+
+volumes:
+  profile:
